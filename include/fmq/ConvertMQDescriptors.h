@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 #pragma once
-
 #include <aidl/android/hardware/common/fmq/MQDescriptor.h>
 #include <aidl/android/hardware/common/fmq/SynchronizedReadWrite.h>
 #include <aidl/android/hardware/common/fmq/UnsynchronizedWrite.h>
 #include <cutils/native_handle.h>
+#include <fcntl.h>
 #include <fmq/AidlMessageQueue.h>
 #include <hidl/MQDescriptor.h>
 
@@ -93,7 +93,9 @@ bool unsafeHidlToAidlMQDescriptor(
     std::vector<int> ints;
     int data_index = 0;
     for (; data_index < hidlDesc.handle()->numFds; data_index++) {
-        fds.push_back(ndk::ScopedFileDescriptor(dup(hidlDesc.handle()->data[data_index])));
+        // Use F_DUPFD_CLOEXEC to avoid leaking file descriptors to child processes
+        fds.push_back(ndk::ScopedFileDescriptor(
+                fcntl(hidlDesc.handle()->data[data_index], F_DUPFD_CLOEXEC, 0)));
     }
     for (; data_index < hidlDesc.handle()->numFds + hidlDesc.handle()->numInts; data_index++) {
         ints.push_back(hidlDesc.handle()->data[data_index]);

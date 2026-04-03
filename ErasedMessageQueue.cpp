@@ -15,6 +15,7 @@
  */
 
 #include "ErasedMessageQueue.hpp"
+#include <fcntl.h>
 
 /*
  * Convert a Rust NativeHandle (passed as its individual fields) to a C++ one.
@@ -23,7 +24,8 @@
 NativeHandle convertHandle(const int* fds, size_t n_fds, const int32_t* ints, size_t n_ints) {
     std::vector<ndk::ScopedFileDescriptor> fdv;
     for (size_t i = 0; i < n_fds; i++) {
-        fdv.push_back(ndk::ScopedFileDescriptor(dup(fds[i])));
+        // Use F_DUPFD_CLOEXEC to avoid leaking file descriptors to child processes
+        fdv.push_back(ndk::ScopedFileDescriptor(fcntl(fds[i], F_DUPFD_CLOEXEC, 0)));
     }
     std::vector<int32_t> intv(ints, ints + n_ints);
 
