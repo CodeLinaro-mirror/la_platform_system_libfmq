@@ -292,12 +292,12 @@ fn test_timeout_nanos() {
 impl<T: binder::WriteTo> MessageQueue<T> {
     /// Begin a write transaction. The returned WriteCompletion can be used to
     /// write into the region allocated for the transaction.
-    pub fn write(&mut self) -> Option<WriteCompletion<T>> {
+    pub fn write(&mut self) -> Option<WriteCompletion<'_, T>> {
         self.write_many(1)
     }
 
     /// Begin a write transaction for multiple items. See `MessageQueue::write`.
-    pub fn write_many(&mut self, n: usize) -> Option<WriteCompletion<T>> {
+    pub fn write_many(&mut self, n: usize) -> Option<WriteCompletion<'_, T>> {
         let txn = self.begin_write(n)?;
         Some(WriteCompletion { inner: txn, queue: self, n_elems: n, n_written: 0 })
     }
@@ -527,12 +527,12 @@ impl<T: TryFromBytes> Drop for ReadCompletion<'_, T> {
 impl<T: TryFromBytes> MessageQueue<T> {
     /// Begin a read transaction. The returned `ReadCompletion` can be used to
     /// write into the region allocated for the transaction.
-    pub fn read(&mut self) -> Option<ReadCompletion<T>> {
+    pub fn read(&mut self) -> Option<ReadCompletion<'_, T>> {
         self.read_many(1)
     }
 
     /// Begin a read transaction for multiple items. See `MessageQueue::read`.
-    pub fn read_many(&mut self, n: usize) -> Option<ReadCompletion<T>> {
+    pub fn read_many(&mut self, n: usize) -> Option<ReadCompletion<'_, T>> {
         let txn = self.begin_read(n)?;
         Some(ReadCompletion { inner: txn, queue: self, n_elems: n, n_read: 0 })
     }
