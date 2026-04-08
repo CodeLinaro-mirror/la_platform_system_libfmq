@@ -129,3 +129,10 @@ uint32_t* ErasedMessageQueue::getEventFlagWord() const {
 ErasedMessageQueueDesc* ErasedMessageQueue::dupeDesc() const {
     return new ErasedMessageQueueDesc(inner->dupeDesc());
 }
+
+// Function to properly call the destructor of ErasedMessageQueue from Rust
+extern "C" void ErasedMessageQueue_dtor(ErasedMessageQueue* queue) {
+    if (queue) {
+        queue->~ErasedMessageQueue();
+    }
+}

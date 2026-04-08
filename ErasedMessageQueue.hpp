@@ -100,6 +100,14 @@ class ErasedMessageQueue {
     ErasedMessageQueue(const ErasedMessageQueueDesc& desc, bool resetPointers = true);
     ErasedMessageQueue(size_t numElementsInQueue, bool configureEventFlagWord, size_t quantum);
 
+    // Disallow copying and assignment
+    ErasedMessageQueue(const ErasedMessageQueue&) = delete;
+    ErasedMessageQueue& operator=(const ErasedMessageQueue&) = delete;
+
+    // Disallow moving
+    ErasedMessageQueue(ErasedMessageQueue&&) = delete;
+    ErasedMessageQueue& operator=(ErasedMessageQueue&&) = delete;
+
     /**
      * Get a MemTransaction object to write `nMessages` elements.
      * Once the write is performed using the information from MemTransaction,
@@ -207,3 +215,6 @@ class ErasedMessageQueue {
      */
     ErasedMessageQueueDesc* dupeDesc() const;
 };
+
+// Function to properly call the destructor of ErasedMessageQueue from Rust
+extern "C" void ErasedMessageQueue_dtor(ErasedMessageQueue* queue);

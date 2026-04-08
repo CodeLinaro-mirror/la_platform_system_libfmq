@@ -39,6 +39,18 @@ pub struct MessageQueue<T> {
     ty: PhantomData<T>,
 }
 
+impl<T> Drop for MessageQueue<T> {
+    fn drop(&mut self) {
+        // SAFETY: This is safe because self.inner is a valid ErasedMessageQueue struct
+        // whose C++ destructor needs to be called to release the resources held by the
+        // internal std::unique_ptr. ErasedMessageQueue_dtor is the C function exposed
+        // for this purpose. Rust still manages the memory of the self.inner struct itself.
+        unsafe {
+            fmq_bindgen::ErasedMessageQueue_dtor(&mut self.inner);
+        }
+    }
+}
+
 /** A write completion from the MessageQueue::write() method.
 
 This completion mutably borrows the MessageQueue to prevent concurrent writes;
@@ -658,5 +670,27 @@ mod test {
 
         assert_eq!(contiguous_count(&txn, 11, n_elems), 4);
         assert_eq!(contiguous_count(&txn, 14, n_elems), 1);
+    }
+
+    #[test]
+    fn test_message_queue_drop_leak() {
+        use std::fs;
+
+        let count_fds = || {
+            fs::read_dir("/proc/self/fd")
+                .map(|d| d.count())
+                .unwrap_or(0)
+        };
+
+        let initial_fds = count_fds();
+
+        // Create and drop a message queue
+        {
+            let _mq = MessageQueue::<i8>::new(1024, false);
+        }
+
+        let final_fds = count_fds();
+
+        assert_eq!(initial_fds, final_fds, "File descriptors leaked after dropping MessageQueue!");
     }
 }

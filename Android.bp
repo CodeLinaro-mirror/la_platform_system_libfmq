@@ -166,6 +166,7 @@ rust_bindgen {
         "--allowlist-function=getAddress",
         "--allowlist-function=getLength.*",
         "--allowlist-function=get(First|Second)Region",
+        "--allowlist-function=ErasedMessageQueue_dtor",
     ],
     rustlibs: [
         "android.hardware.common.fmq-V1-rust",
@@ -233,6 +234,14 @@ rust_test {
     name: "libfmq_rust_unit_test",
     test_suites: ["general-tests"],
     defaults: ["libfmq_rust_defaults"],
+    shared_libs: [
+        "libbase",
+        "libcutils",
+        "libutils",
+        "liblog",
+        "libfmq",
+        "libhidlbase",
+    ],
     test_options: {
         unit_test: true,
     },
