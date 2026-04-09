@@ -20,13 +20,13 @@
 use fmq::{MessageQueue, WriteCompletion};
 
 macro_rules! assert_return {
-    ($e: expr) => {
+    ($e: expr_2021) => {
         if !$e {
             eprintln!(stringify!($e));
             return false;
         }
     };
-    ($e: expr, $msg: expr) => {
+    ($e: expr_2021, $msg: expr_2021) => {
         if !$e {
             eprintln!($msg);
             return false;
@@ -217,7 +217,7 @@ fn write_by_pointer_wraparound_test() -> bool {
 }
 
 /// Test fmq from Rust. Returns 0 on failure, 1 on success.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn fmq_rust_test() -> u8 {
     (read_many_reads_after_write_many_test()
         && write_by_pointer_no_wraparound_test()
