@@ -344,6 +344,19 @@ impl<T: binder::WriteTo> MessageQueue<T> {
             self.inner.writeBlocking(data.as_ptr() as *const _, data.len(), timeout_nanos(timeout))
         }
     }
+    /// Queries the number of elements that are available to write to the `MessageQueue`.
+    pub fn available_to_write(&self) -> u32 {
+        // SAFETY: `self.inner` is a valid, initialized C++ object owned by `self`.
+        // The C++ method only performs atomic reads, making it safe to call via `&self`.
+        unsafe { self.inner.availableToWrite() }
+    }
+
+    /// Queries the number of elements that are available to read from the `MessageQueue`.
+    pub fn available_to_read(&self) -> u32 {
+        // SAFETY: `self.inner` is a valid, initialized C++ object owned by `self`.
+        // The C++ method only performs atomic reads, making it safe to call via `&self`.
+        unsafe { self.inner.availableToRead() }
+    }
 }
 
 /// Forms a slice from a pointer and a length.
@@ -676,11 +689,7 @@ mod test {
     fn test_message_queue_drop_leak() {
         use std::fs;
 
-        let count_fds = || {
-            fs::read_dir("/proc/self/fd")
-                .map(|d| d.count())
-                .unwrap_or(0)
-        };
+        let count_fds = || fs::read_dir("/proc/self/fd").map(|d| d.count()).unwrap_or(0);
 
         let initial_fds = count_fds();
 
@@ -692,5 +701,41 @@ mod test {
         let final_fds = count_fds();
 
         assert_eq!(initial_fds, final_fds, "File descriptors leaked after dropping MessageQueue!");
+    }
+
+    #[test]
+    fn test_available_to_read_write() {
+        let mut mq = MessageQueue::<i32>::new(5, false);
+
+        assert_eq!(mq.available_to_write(), 5);
+        assert_eq!(mq.available_to_read(), 0);
+
+        // Write some data
+        {
+            let mut completion = mq.write().expect("write transaction");
+            completion.write(1).expect("write element");
+        }
+        assert_eq!(mq.available_to_write(), 4);
+        assert_eq!(mq.available_to_read(), 1);
+
+        // Write more data using write_many
+        {
+            let mut completion = mq.write_many(4).expect("write many transaction");
+            completion.write(2).unwrap();
+            completion.write(3).unwrap();
+            completion.write(4).unwrap();
+            completion.write(5).unwrap();
+        }
+        assert_eq!(mq.available_to_write(), 0);
+        assert_eq!(mq.available_to_read(), 5);
+
+        // Read some data
+        {
+            let mut completion = mq.read().expect("read transaction");
+            let val = completion.read().expect("read element");
+            assert_eq!(val, 1);
+        }
+        assert_eq!(mq.available_to_write(), 1);
+        assert_eq!(mq.available_to_read(), 4);
     }
 }

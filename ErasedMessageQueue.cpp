@@ -88,6 +88,10 @@ ErasedMessageQueue::ErasedMessageQueue(size_t numElementsInQueue, bool configure
     : inner(new android::AidlMessageQueue<MQErased, SynchronizedReadWrite>(
               numElementsInQueue, configureEventFlagWord, quantum)) {}
 
+uint32_t ErasedMessageQueue::availableToWrite() const {
+    return inner->availableToWrite();
+};
+
 bool ErasedMessageQueue::beginWrite(size_t nMessages, MemTransaction* memTx) const {
     AidlMessageQueue<MQErased, SynchronizedReadWrite>::MemTransaction memTxInternal;
     auto result = inner->beginWrite(nMessages, &memTxInternal);
@@ -103,6 +107,10 @@ bool ErasedMessageQueue::commitWrite(size_t nMessages) {
 bool ErasedMessageQueue::writeBlocking(const void* data, size_t count, int64_t timeOutNanos) {
     return inner->writeBlocking(static_cast<const MQErased*>(data), count, timeOutNanos);
 }
+
+uint32_t ErasedMessageQueue::availableToRead() const {
+    return inner->availableToRead();
+};
 
 bool ErasedMessageQueue::beginRead(size_t nMessages, MemTransaction* memTx) const {
     AidlMessageQueue<MQErased, SynchronizedReadWrite>::MemTransaction memTxInternal;

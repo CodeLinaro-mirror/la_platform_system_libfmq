@@ -109,6 +109,11 @@ class ErasedMessageQueue {
     ErasedMessageQueue& operator=(ErasedMessageQueue&&) = delete;
 
     /**
+     * Get the number of elements available to write into the FMQ.
+     */
+    uint32_t availableToWrite() const;
+
+    /**
      * Get a MemTransaction object to write `nMessages` elements.
      * Once the write is performed using the information from MemTransaction,
      * the write operation is to be committed using a call to commitWrite().
@@ -150,6 +155,11 @@ class ErasedMessageQueue {
      * @return Whether the write was successful.
      */
     bool writeBlocking(const void* data, size_t count, int64_t timeOutNanos);
+
+    /**
+     * Get the number of elements available to read from the FMQ.
+     */
+    uint32_t availableToRead() const;
 
     /**
      * Get a MemTransaction object to read `nMessages` elements.
