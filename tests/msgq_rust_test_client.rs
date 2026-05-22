@@ -15,7 +15,8 @@
  */
 
 use android_fmq_test::aidl::android::fmq::test::ITestAidlMsgQ::{
-    EnumPayload::EnumPayload, ITestAidlMsgQ, StructPayload::StructPayload,
+    EnumPayload::EnumPayload, ITestAidlMsgQ, OtherStructPayload::OtherStructPayload,
+    SmallStructPayload::SmallStructPayload, StructPayload::StructPayload,
     UnionPayload::UnionPayload,
 };
 use binder::{Result as BinderResult, Strong};
@@ -65,7 +66,26 @@ impl FmqTestPayload for StructPayload {
 }
 impl FmqTestPayload for UnionPayload {
     fn init_data<const N: usize>() -> [Self; N] {
-        [Self::default(); N] // TODO: vary UnionPayload element values
+        std::array::from_fn(|i| {
+            const NUM_SUPPORTED_VARIANTS: usize = 6;
+            match i % NUM_SUPPORTED_VARIANTS {
+                0 => Self::StructVariant(StructPayload {
+                    charField: i as u16,
+                    intField: i as i32,
+                    longField: i as i64,
+                }),
+                1 => Self::OtherStructVariant(OtherStructPayload {
+                    charsField: [i as u16; 23],
+                    boolField: i % 2 == 0,
+                }),
+                2 => Self::SmallStructVariant(SmallStructPayload { boolField: i % 2 != 0 }),
+                3 => Self::BoolVariant(i % 2 == 0),
+                4 => Self::IntVariant(i as i32),
+                5 => Self::LongsVariant([i as i64; 10]),
+                // update NUM_SUPPORTED_VARIANTS if adding more
+                _ => unreachable!(),
+            }
+        })
     }
     fn configure_service(
         service: &dyn ITestAidlMsgQ,
