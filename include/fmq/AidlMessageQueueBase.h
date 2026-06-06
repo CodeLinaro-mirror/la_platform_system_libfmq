@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <cutils/native_handle.h>
+#include <fcntl.h>
 #include <fmq/MessageQueueBase.h>
 #include <utils/Log.h>
 #include <type_traits>
@@ -155,7 +156,9 @@ AidlMessageQueueBase<T, U, BackendTypes>::dupeDesc() const {
         std::vector<int> ints;
         int data_index = 0;
         for (; data_index < shim->handle()->numFds; data_index++) {
-            fds.push_back(BackendTypes::createFromInt(dup(shim->handle()->data[data_index])));
+            // Use F_DUPFD_CLOEXEC to avoid leaking file descriptors to child processes
+            fds.push_back(BackendTypes::createFromInt(
+                    fcntl(shim->handle()->data[data_index], F_DUPFD_CLOEXEC, 0)));
         }
         for (; data_index < shim->handle()->numFds + shim->handle()->numInts; data_index++) {
             ints.push_back(shim->handle()->data[data_index]);

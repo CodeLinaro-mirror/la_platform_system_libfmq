@@ -15,6 +15,7 @@
  */
 #pragma once
 #include <cutils/native_handle.h>
+#include <fcntl.h>
 #include <limits>
 #include <type_traits>
 
@@ -121,7 +122,8 @@ AidlMQDescriptorShimBase<T, flavor, BackendTypes>::AidlMQDescriptorShimBase(
     }
     int data_index = 0;
     for (const auto& fd : desc.handle.fds) {
-        mHandle->data[data_index] = dup(fd.get());
+        // Use F_DUPFD_CLOEXEC to avoid leaking file descriptors to child processes
+        mHandle->data[data_index] = fcntl(fd.get(), F_DUPFD_CLOEXEC, 0);
         data_index++;
     }
     for (const auto& data_int : desc.handle.ints) {
@@ -156,7 +158,8 @@ AidlMQDescriptorShimBase<T, flavor, BackendTypes>::operator=(
         mHandle = native_handle_create(other.mHandle->numFds, other.mHandle->numInts);
 
         for (int i = 0; i < other.mHandle->numFds; ++i) {
-            mHandle->data[i] = dup(other.mHandle->data[i]);
+            // Use F_DUPFD_CLOEXEC to avoid leaking file descriptors to child processes
+            mHandle->data[i] = fcntl(other.mHandle->data[i], F_DUPFD_CLOEXEC, 0);
         }
 
         memcpy(&mHandle->data[other.mHandle->numFds], &other.mHandle->data[other.mHandle->numFds],

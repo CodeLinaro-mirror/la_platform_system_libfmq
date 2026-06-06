@@ -15,6 +15,7 @@
  */
 
 #include "ErasedMessageQueue.hpp"
+#include <fcntl.h>
 
 /*
  * Convert a Rust NativeHandle (passed as its individual fields) to a C++ one.
@@ -23,7 +24,8 @@
 NativeHandle convertHandle(const int* fds, size_t n_fds, const int32_t* ints, size_t n_ints) {
     std::vector<ndk::ScopedFileDescriptor> fdv;
     for (size_t i = 0; i < n_fds; i++) {
-        fdv.push_back(ndk::ScopedFileDescriptor(dup(fds[i])));
+        // Use F_DUPFD_CLOEXEC to avoid leaking file descriptors to child processes
+        fdv.push_back(ndk::ScopedFileDescriptor(fcntl(fds[i], F_DUPFD_CLOEXEC, 0)));
     }
     std::vector<int32_t> intv(ints, ints + n_ints);
 
@@ -86,6 +88,10 @@ ErasedMessageQueue::ErasedMessageQueue(size_t numElementsInQueue, bool configure
     : inner(new android::AidlMessageQueue<MQErased, SynchronizedReadWrite>(
               numElementsInQueue, configureEventFlagWord, quantum)) {}
 
+uint32_t ErasedMessageQueue::availableToWrite() const {
+    return inner->availableToWrite();
+};
+
 bool ErasedMessageQueue::beginWrite(size_t nMessages, MemTransaction* memTx) const {
     AidlMessageQueue<MQErased, SynchronizedReadWrite>::MemTransaction memTxInternal;
     auto result = inner->beginWrite(nMessages, &memTxInternal);
@@ -97,6 +103,14 @@ bool ErasedMessageQueue::beginWrite(size_t nMessages, MemTransaction* memTx) con
 bool ErasedMessageQueue::commitWrite(size_t nMessages) {
     return inner->commitWrite(nMessages);
 }
+
+bool ErasedMessageQueue::writeBlocking(const void* data, size_t count, int64_t timeOutNanos) {
+    return inner->writeBlocking(static_cast<const MQErased*>(data), count, timeOutNanos);
+}
+
+uint32_t ErasedMessageQueue::availableToRead() const {
+    return inner->availableToRead();
+};
 
 bool ErasedMessageQueue::beginRead(size_t nMessages, MemTransaction* memTx) const {
     AidlMessageQueue<MQErased, SynchronizedReadWrite>::MemTransaction memTxInternal;
@@ -110,6 +124,23 @@ bool ErasedMessageQueue::commitRead(size_t nMessages) {
     return inner->commitRead(nMessages);
 }
 
+bool ErasedMessageQueue::readBlocking(void* data, size_t count, int64_t timeOutNanos) {
+    return inner->readBlocking(static_cast<MQErased*>(data), count, timeOutNanos);
+}
+
+uint32_t* ErasedMessageQueue::getEventFlagWord() const {
+    // Rust code only accesses this via atomic operations, but bindgen doesn't know `std::atomic`,
+    // so we expose the flag word as a regular uint32_t*, casting back to atomic on the Rust side.
+    return reinterpret_cast<uint32_t*>(inner->getEventFlagWord());
+}
+
 ErasedMessageQueueDesc* ErasedMessageQueue::dupeDesc() const {
     return new ErasedMessageQueueDesc(inner->dupeDesc());
+}
+
+// Function to properly call the destructor of ErasedMessageQueue from Rust
+extern "C" void ErasedMessageQueue_dtor(ErasedMessageQueue* queue) {
+    if (queue) {
+        queue->~ErasedMessageQueue();
+    }
 }
