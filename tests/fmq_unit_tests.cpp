@@ -1657,6 +1657,36 @@ TYPED_TEST(UnsynchronizedReadWriteTest, ReadLatestMoreThanAvailableToRead) {
 }
 
 /*
+ * Verify that availableToRead() can return a value larger than the queue size
+ * in the unsynchronized flavor when the writer overwrites the queue,
+ * before the reader has a chance to read (which would trigger processOverflow).
+ */
+TYPED_TEST(UnsynchronizedReadWriteTest, AvailableToReadLargerThanQueueSizeAfterOverflow) {
+    // Fill the queue
+    std::vector<uint8_t> data(this->mNumMessagesMax);
+    initData(data.data(), data.size());
+    ASSERT_TRUE(this->mQueue->write(data.data(), data.size()));
+
+    // Write some more data to cause overflow (wrap around)
+    size_t extraMessages = 512;
+    std::vector<uint8_t> extraData(extraMessages);
+    initData(extraData.data(), extraData.size());
+    ASSERT_TRUE(this->mQueue->write(extraData.data(), extraData.size()));
+
+    // Check that availableToRead() is indeed larger than the queue size
+    // because the reader has not yet attempted to read (which would trigger processOverflow)
+    EXPECT_GT(this->mQueue->availableToRead(), this->mNumMessagesMax);
+    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax + extraMessages);
+
+    // Now, if we attempt to read, it should fail and reset the read pointer
+    uint8_t readDataPlaceholder;
+    ASSERT_FALSE(this->mQueue->read(&readDataPlaceholder, 1));
+
+    // After the failed read, availableToRead() should be adjusted to half the queue size
+    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax / 2);
+}
+
+/*
  * Ensure that the template specialization of MessageQueueBase to element types
  * other than MQErased exposes its static knowledge of element size.
  */
