@@ -1731,7 +1731,14 @@ TYPED_TEST(UnsynchronizedReadWriteTest, ReadLargerThanQueueSizeAfterOverflow) {
     ASSERT_FALSE(this->mQueue->beginRead(numMessages, &txn));
 
     // After the failed read, availableToRead() should be adjusted to half the queue size
-    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax / 2);
+    size_t avail = this->mQueue->availableToRead();
+    EXPECT_EQ(avail, this->mNumMessagesMax / 2);
+
+    // Next read should succeed as the queue read pointer have been reset in previous read.
+    std::vector<uint8_t> readData(avail);
+    EXPECT_TRUE(this->mQueue->beginRead(avail, &txn));
+    EXPECT_TRUE(txn.copyFrom(readData.data(), 0, avail));
+    EXPECT_TRUE(this->mQueue->commitRead(avail));
 }
 
 /*
@@ -1747,7 +1754,12 @@ TYPED_TEST(UnsynchronizedReadWriteTest, AvailableToReadLargerThanQueueSizeAfterO
     ASSERT_FALSE(this->mQueue->read(&readDataPlaceholder, 1));
 
     // After the failed read, availableToRead() should be adjusted to half the queue size
-    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax / 2);
+    size_t avail = this->mQueue->availableToRead();
+    EXPECT_EQ(avail, this->mNumMessagesMax / 2);
+
+    // Next read should succeed as the queue read pointer have been reset in previous read.
+    std::vector<uint8_t> readData(avail);
+    EXPECT_TRUE(this->mQueue->read(readData.data(), avail));
 }
 
 /*
