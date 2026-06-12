@@ -787,6 +787,51 @@ TEST_F(PointerCorruptionTest, MisalignedReadPointerViaTypePunning) {
               std::string::npos);
 }
 
+TEST_F(PointerCorruptionTest, DetectorCorruptedPointers) {
+    size_t numElementsInQueue = 64;
+    android::hardware::MessageQueue<uint16_t, kSynchronizedReadWrite> fmq(numElementsInQueue);
+    ASSERT_TRUE(fmq.isValid());
+
+    fmq.setErrorHandler(std::bind(&PointerCorruptionTest::errorHandler, this, std::placeholders::_1,
+                                  std::placeholders::_2));
+
+    const auto* desc = fmq.getDesc();
+    const auto& grantors = desc->grantors();
+    size_t readOffset = grantors[android::hardware::details::READPTRPOS].offset;
+    size_t writeOffset = grantors[android::hardware::details::WRITEPTRPOS].offset;
+    size_t dataOffset = grantors[android::hardware::details::DATAPTRPOS].offset;
+
+    uint8_t* ring = fmq.getRingBufferPtr();
+    ASSERT_NE(nullptr, ring);
+
+    std::atomic<uint64_t>* readPtr =
+            reinterpret_cast<std::atomic<uint64_t>*>(ring - dataOffset + readOffset);
+    std::atomic<uint64_t>* writePtr =
+            reinterpret_cast<std::atomic<uint64_t>*>(ring - dataOffset + writeOffset);
+
+    uint64_t size = desc->getSize();
+    writePtr->store(size + 10, std::memory_order_release);
+    readPtr->store(0, std::memory_order_release);
+
+    EXPECT_EQ(0, fmq.availableToRead());
+    using MQError = android::MessageQueueBase<android::hardware::MQDescriptor, uint16_t,
+                                              kSynchronizedReadWrite>::Error;
+    EXPECT_EQ(mErrorType, MQError::POINTER_CORRUPTION);
+    EXPECT_NE(mErrorMessage.find("The write or read pointer has become corrupted."),
+              std::string::npos);
+}
+
+TEST_F(PointerCorruptionTest, ReadTooLarge) {
+    size_t numElementsInQueue = 64;
+    android::hardware::MessageQueue<uint16_t, kSynchronizedReadWrite> fmq(numElementsInQueue);
+    ASSERT_TRUE(fmq.isValid());
+
+    size_t tooMany = numElementsInQueue + 1;
+    std::vector<uint16_t> data(tooMany);
+
+    EXPECT_FALSE(fmq.read(data.data(), tooMany));
+}
+
 /*
  * Test that basic blocking works. This test uses the non-blocking read()/write()
  * APIs.
@@ -1654,6 +1699,36 @@ TYPED_TEST(UnsynchronizedReadWriteTest, ReadLatestMoreThanAvailableToRead) {
     ASSERT_EQ(dataLen, this->mQueue->readLatest(readData.data(), readData.size()));
     ASSERT_EQ(0, memcmp(data.data(), readData.data(), dataLen));
     ASSERT_EQ(0, this->mQueue->availableToRead());
+}
+
+/*
+ * Verify that availableToRead() can return a value larger than the queue size
+ * in the unsynchronized flavor when the writer overwrites the queue,
+ * before the reader has a chance to read (which would trigger processOverflow).
+ */
+TYPED_TEST(UnsynchronizedReadWriteTest, AvailableToReadLargerThanQueueSizeAfterOverflow) {
+    // Fill the queue
+    std::vector<uint8_t> data(this->mNumMessagesMax);
+    initData(data.data(), data.size());
+    ASSERT_TRUE(this->mQueue->write(data.data(), data.size()));
+
+    // Write some more data to cause overflow (wrap around)
+    size_t extraMessages = 512;
+    std::vector<uint8_t> extraData(extraMessages);
+    initData(extraData.data(), extraData.size());
+    ASSERT_TRUE(this->mQueue->write(extraData.data(), extraData.size()));
+
+    // Check that availableToRead() is indeed larger than the queue size
+    // because the reader has not yet attempted to read (which would trigger processOverflow)
+    EXPECT_GT(this->mQueue->availableToRead(), this->mNumMessagesMax);
+    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax + extraMessages);
+
+    // Now, if we attempt to read, it should fail and reset the read pointer
+    uint8_t readDataPlaceholder;
+    ASSERT_FALSE(this->mQueue->read(&readDataPlaceholder, 1));
+
+    // After the failed read, availableToRead() should be adjusted to half the queue size
+    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax / 2);
 }
 
 /*
