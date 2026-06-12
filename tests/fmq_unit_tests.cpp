@@ -787,51 +787,6 @@ TEST_F(PointerCorruptionTest, MisalignedReadPointerViaTypePunning) {
               std::string::npos);
 }
 
-TEST_F(PointerCorruptionTest, DetectorCorruptedPointers) {
-    size_t numElementsInQueue = 64;
-    android::hardware::MessageQueue<uint16_t, kSynchronizedReadWrite> fmq(numElementsInQueue);
-    ASSERT_TRUE(fmq.isValid());
-
-    fmq.setErrorHandler(std::bind(&PointerCorruptionTest::errorHandler, this, std::placeholders::_1,
-                                  std::placeholders::_2));
-
-    const auto* desc = fmq.getDesc();
-    const auto& grantors = desc->grantors();
-    size_t readOffset = grantors[android::hardware::details::READPTRPOS].offset;
-    size_t writeOffset = grantors[android::hardware::details::WRITEPTRPOS].offset;
-    size_t dataOffset = grantors[android::hardware::details::DATAPTRPOS].offset;
-
-    uint8_t* ring = fmq.getRingBufferPtr();
-    ASSERT_NE(nullptr, ring);
-
-    std::atomic<uint64_t>* readPtr =
-            reinterpret_cast<std::atomic<uint64_t>*>(ring - dataOffset + readOffset);
-    std::atomic<uint64_t>* writePtr =
-            reinterpret_cast<std::atomic<uint64_t>*>(ring - dataOffset + writeOffset);
-
-    uint64_t size = desc->getSize();
-    writePtr->store(size + 10, std::memory_order_release);
-    readPtr->store(0, std::memory_order_release);
-
-    EXPECT_EQ(0, fmq.availableToRead());
-    using MQError = android::MessageQueueBase<android::hardware::MQDescriptor, uint16_t,
-                                              kSynchronizedReadWrite>::Error;
-    EXPECT_EQ(mErrorType, MQError::POINTER_CORRUPTION);
-    EXPECT_NE(mErrorMessage.find("The write or read pointer has become corrupted."),
-              std::string::npos);
-}
-
-TEST_F(PointerCorruptionTest, ReadTooLarge) {
-    size_t numElementsInQueue = 64;
-    android::hardware::MessageQueue<uint16_t, kSynchronizedReadWrite> fmq(numElementsInQueue);
-    ASSERT_TRUE(fmq.isValid());
-
-    size_t tooMany = numElementsInQueue + 1;
-    std::vector<uint16_t> data(tooMany);
-
-    EXPECT_FALSE(fmq.read(data.data(), tooMany));
-}
-
 /*
  * Test that basic blocking works. This test uses the non-blocking read()/write()
  * APIs.

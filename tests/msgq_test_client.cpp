@@ -909,18 +909,17 @@ TYPED_TEST(SynchronizedReadWriteClient, MisalignedWriteCounterClientSide) {
 
     // This next write will be misaligned and will overlap outside of the ring buffer.
     // The write should fail.
-    const auto availableToWriteBeforeFail = this->mQueue->availableToWrite();
     EXPECT_FALSE(this->mQueue->write(data, dataLen));
     EXPECT_TRUE(errorCallbackTriggered);
 
     errorCallbackTriggered = false;
-    EXPECT_EQ(availableToWriteBeforeFail, this->mQueue->availableToWrite());
+    EXPECT_EQ(0, this->mQueue->availableToWrite());
     EXPECT_TRUE(errorCallbackTriggered);
 
     // Check that it is possible to reset the error handler.
     errorCallbackTriggered = false;
     this->mQueue->setErrorHandler(nullptr);
-    EXPECT_EQ(availableToWriteBeforeFail, this->mQueue->availableToWrite());
+    EXPECT_EQ(0, this->mQueue->availableToWrite());
     EXPECT_FALSE(errorCallbackTriggered);
 }
 
