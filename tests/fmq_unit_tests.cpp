@@ -82,6 +82,16 @@ enum class SetupType {
     DOUBLE_FD,
 };
 
+/*
+ * Utility function to initialize data to be written to the FMQ
+ */
+template <typename T>
+inline void initData(T* data, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        data[i] = i & 0xFF;
+    }
+}
+
 template <typename T, SetupType setupType>
 class TestParamTypes {
   public:
@@ -182,6 +192,23 @@ class UnsynchronizedReadWriteTest : public TestBase<T> {
         ASSERT_TRUE(mQueue->isValid());
         mNumMessagesMax = mQueue->getQuantumCount();
         ASSERT_EQ(kNumElementsInQueue, mNumMessagesMax);
+    }
+    void overflowUnsyncQueue() {
+        // Fill the queue
+        std::vector<uint8_t> data(this->mNumMessagesMax);
+        initData(data.data(), data.size());
+        ASSERT_TRUE(this->mQueue->write(data.data(), data.size()));
+
+        // Write some more data to cause overflow (wrap around)
+        size_t extraMessages = 512;
+        std::vector<uint8_t> extraData(extraMessages);
+        initData(extraData.data(), extraData.size());
+        ASSERT_TRUE(this->mQueue->write(extraData.data(), extraData.size()));
+
+        // Check that availableToRead() is indeed larger than the queue size
+        // because the reader has not yet attempted to read (which would trigger processOverflow)
+        EXPECT_GT(this->mQueue->availableToRead(), this->mNumMessagesMax);
+        EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax + extraMessages);
     }
 
     typename T::MQType* mQueue = nullptr;
@@ -325,16 +352,6 @@ class AidlOnlyBadQueueConfig : public ::testing::Test {};
 class HidlOnlyBadQueueConfig : public ::testing::Test {};
 class Hidl2AidlOperation : public ::testing::Test {};
 class DoubleFdFailures : public ::testing::Test {};
-
-/*
- * Utility function to initialize data to be written to the FMQ
- */
-template <typename T>
-inline void initData(T* data, size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        data[i] = i & 0xFF;
-    }
-}
 
 /*
  * This thread will attempt to read and block. When wait returns
@@ -1702,26 +1719,28 @@ TYPED_TEST(UnsynchronizedReadWriteTest, ReadLatestMoreThanAvailableToRead) {
 }
 
 /*
+ * Verify that beginRead() will also reset the read pointers after an overflow
+ */
+TYPED_TEST(UnsynchronizedReadWriteTest, ReadLargerThanQueueSizeAfterOverflow) {
+    this->overflowUnsyncQueue();
+
+    size_t numMessages = this->mQueue->availableToRead();
+    // Now, if we attempt to beginRead, it should fail and reset the read pointer
+    uint8_t readDataPlaceholder;
+    typename TypeParam::MQType::MemTransaction txn;
+    ASSERT_FALSE(this->mQueue->beginRead(numMessages, &txn));
+
+    // After the failed read, availableToRead() should be adjusted to half the queue size
+    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax / 2);
+}
+
+/*
  * Verify that availableToRead() can return a value larger than the queue size
  * in the unsynchronized flavor when the writer overwrites the queue,
  * before the reader has a chance to read (which would trigger processOverflow).
  */
 TYPED_TEST(UnsynchronizedReadWriteTest, AvailableToReadLargerThanQueueSizeAfterOverflow) {
-    // Fill the queue
-    std::vector<uint8_t> data(this->mNumMessagesMax);
-    initData(data.data(), data.size());
-    ASSERT_TRUE(this->mQueue->write(data.data(), data.size()));
-
-    // Write some more data to cause overflow (wrap around)
-    size_t extraMessages = 512;
-    std::vector<uint8_t> extraData(extraMessages);
-    initData(extraData.data(), extraData.size());
-    ASSERT_TRUE(this->mQueue->write(extraData.data(), extraData.size()));
-
-    // Check that availableToRead() is indeed larger than the queue size
-    // because the reader has not yet attempted to read (which would trigger processOverflow)
-    EXPECT_GT(this->mQueue->availableToRead(), this->mNumMessagesMax);
-    EXPECT_EQ(this->mQueue->availableToRead(), this->mNumMessagesMax + extraMessages);
+    this->overflowUnsyncQueue();
 
     // Now, if we attempt to read, it should fail and reset the read pointer
     uint8_t readDataPlaceholder;

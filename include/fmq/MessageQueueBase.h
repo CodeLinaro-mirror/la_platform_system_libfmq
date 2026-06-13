@@ -1510,7 +1510,7 @@ template <template <typename, MQFlavor> typename MQDescriptorType, typename T, M
 __attribute__((no_sanitize("integer"))) bool
 MessageQueueBase<MQDescriptorType, T, flavor>::beginRead(size_t nMessages,
                                                          MemTransaction* result) const {
-    if (nMessages > getQuantumCount()) {
+    if (flavor == kSynchronizedReadWrite && nMessages > getQuantumCount()) {
         hardware::details::logError("Attempting to read " + std::to_string(nMessages) +
                                     " from a queue that is only set up for " +
                                     std::to_string(getQuantumCount()));
