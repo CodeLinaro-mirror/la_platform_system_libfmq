@@ -209,6 +209,7 @@ rust_defaults {
     product_available: true,
     visibility: [
         ":__subpackages__",
+        "//frameworks/base:__subpackages__",
         "//frameworks/native:__subpackages__",
         "//system/software_defined_vehicle/core_services/sdv_comms:__subpackages__",
         "//vendor:__subpackages__",
