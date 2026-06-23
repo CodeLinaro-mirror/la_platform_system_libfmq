@@ -286,9 +286,9 @@ inline std::optional<Desc> getAidlDesc(std::unique_ptr<Queue>& queue, FuzzedData
 
         android::base::unique_fd fd(
                 ashmem_create_region("AidlCustomGrantors", kMaxCustomGrantorMemoryBytes));
-        ashmem_set_prot_region(fd, PROT_READ | PROT_WRITE);
+        ashmem_set_prot_region(fd.get(), PROT_READ | PROT_WRITE);
         aidl::android::hardware::common::NativeHandle handle;
-        handle.fds.emplace_back(fd.get());
+        handle.fds.emplace_back(fd.release());
 
         return std::make_optional<Desc>(
                 {grantors, std::move(handle), sizeof(payload_t), fdp.ConsumeBool()});
