@@ -17,17 +17,17 @@
 */
 
 use fmq_bindgen::{
-    convertDesc, convertGrantor, descFlags, descGrantors, descHandleFDs, descHandleInts,
-    descHandleNumFDs, descHandleNumInts, descNumGrantors, descQuantum, freeDesc,
-    ndk_ScopedFileDescriptor, ErasedMessageQueue, ErasedMessageQueueDesc, GrantorDescriptor,
-    MemTransaction, NativeHandle, ParcelFileDescriptor,
+    ErasedMessageQueue, ErasedMessageQueueDesc, GrantorDescriptor, MemTransaction, NativeHandle,
+    ParcelFileDescriptor, convertDesc, convertGrantor, descFlags, descGrantors, descHandleFDs,
+    descHandleInts, descHandleNumFDs, descHandleNumInts, descNumGrantors, descQuantum, freeDesc,
+    ndk_ScopedFileDescriptor,
 };
 use log::error;
 use zerocopy::TryFromBytes;
 
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
-use std::ptr::{self, addr_of_mut, NonNull};
+use std::ptr::{self, NonNull, addr_of_mut};
 use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
@@ -737,5 +737,35 @@ mod test {
         }
         assert_eq!(mq.available_to_write(), 1);
         assert_eq!(mq.available_to_read(), 4);
+    }
+
+    #[test]
+    fn test_wrapping_discontinuity() {
+        let mut mq = MessageQueue::<i8>::new(4096, true);
+
+        // Simulating Playback 0: write 91194 bytes in chunks, read them.
+        let write_buf = vec![1i8; 4096];
+        let mut read_buf = vec![0i8; 4096];
+
+        let total_size = 91194;
+        let mut remaining = total_size;
+        while remaining > 0 {
+            let chunk = std::cmp::min(remaining, 4096);
+            assert!(mq.write_blocking(&write_buf[..chunk], None));
+            assert!(mq.read_blocking(&mut read_buf[..chunk], None));
+            assert_eq!(&read_buf[..chunk], &write_buf[..chunk]);
+            remaining -= chunk;
+        }
+
+        // Simulating Playback 1: write 4096, read 4096.
+        assert!(mq.write_blocking(&write_buf, None));
+        assert!(mq.read_blocking(&mut read_buf, None));
+
+        // Check if the read buffer has any zeroes!
+        for (i, &val) in read_buf.iter().enumerate() {
+            if val == 0 {
+                panic!("Found zero in read_buf at index {} during Playback 1!", i);
+            }
+        }
     }
 }
