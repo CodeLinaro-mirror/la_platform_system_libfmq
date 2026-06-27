@@ -639,7 +639,9 @@ bool MessageQueueBase<MQDescriptorType, T, flavor>::MemTransaction::copyFromSize
     }
 
     if (secondReadCount != 0) {
-        memcpy(data + firstReadCount, secondBaseAddress, secondReadCount * messageSize);
+        memcpy(reinterpret_cast<char*>(data) + firstReadCount * messageSize,
+               secondBaseAddress,
+               secondReadCount * messageSize);
     }
 
     return true;
@@ -683,7 +685,9 @@ bool MessageQueueBase<MQDescriptorType, T, flavor>::MemTransaction::copyToSized(
     }
 
     if (secondWriteCount != 0) {
-        memcpy(secondBaseAddress, data + firstWriteCount, secondWriteCount * messageSize);
+        memcpy(secondBaseAddress,
+               reinterpret_cast<const char*>(data) + firstWriteCount * messageSize,
+               secondWriteCount * messageSize);
     }
 
     return true;

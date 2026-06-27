@@ -21,6 +21,7 @@
 #include <fmq/ConvertMQDescriptors.h>
 #include <fmq/EventFlag.h>
 #include <fmq/MessageQueue.h>
+#include "../ErasedMessageQueue.hpp"
 #include <gtest/gtest-death-test.h>
 #include <gtest/gtest.h>
 #include <sys/resource.h>
@@ -1352,6 +1353,41 @@ TYPED_TEST(SynchronizedReadWrites, ReadWriteWrapAround2) {
     ASSERT_EQ(data, readData);
 }
 
+class AidlOnlyTest : public ::testing::Test {};
+
+TEST_F(AidlOnlyTest, TestWrappingWithDupeDesc) {
+    AidlMessageQueueSync8 writerQueue(4096);
+    ASSERT_TRUE(writerQueue.isValid());
+
+    auto desc = writerQueue.dupeDesc();
+
+    AidlMessageQueueSync8 readerQueue(desc);
+    ASSERT_TRUE(readerQueue.isValid());
+
+    const size_t numMessagesMax = writerQueue.getQuantumCount();
+    ASSERT_EQ(4096, numMessagesMax);
+
+    const size_t total_size = 91194;
+    std::vector<int8_t> write_buf(numMessagesMax, 1);
+    std::vector<int8_t> read_buf(numMessagesMax, 0);
+
+    size_t remaining = total_size;
+    while (remaining > 0) {
+        size_t chunk = std::min(remaining, numMessagesMax);
+        ASSERT_TRUE(writerQueue.write(write_buf.data(), chunk));
+        ASSERT_TRUE(readerQueue.read(read_buf.data(), chunk));
+        ASSERT_EQ(0, memcmp(write_buf.data(), read_buf.data(), chunk));
+        remaining -= chunk;
+    }
+
+    ASSERT_TRUE(writerQueue.write(write_buf.data(), numMessagesMax));
+    ASSERT_TRUE(readerQueue.read(read_buf.data(), numMessagesMax));
+
+    for (size_t i = 0; i < numMessagesMax; i++) {
+        ASSERT_NE(0, read_buf[i]) << "Found zero at index " << i << " during Playback 1 wrap!";
+    }
+}
+
 TYPED_TEST(SynchronizedReadWrites, ReadLatestEmpty) {
     uint8_t data;
     ASSERT_EQ(0, this->mQueue->readLatest(&data));
@@ -1769,6 +1805,29 @@ TYPED_TEST(UnsynchronizedReadWriteTest, AvailableToReadLargerThanQueueSizeAfterO
 TEST(MessageQueueErasedTest, MQErasedCompiles) {
     auto txn = AidlMessageQueueSync::MemRegion();
     txn.getLengthInBytes();
+}
+
+TEST(MessageQueueErasedTest, TestWrappingErased) {
+    ErasedMessageQueue queue(4096, true, 1);
+
+    const size_t numMessagesMax = 4096;
+    const size_t total_size = 91194;
+    std::vector<int8_t> write_buf(numMessagesMax, 5);
+    std::vector<int8_t> read_buf(numMessagesMax, 0);
+
+    size_t remaining = total_size;
+    while (remaining > 0) {
+        size_t chunk = std::min(remaining, numMessagesMax);
+        ASSERT_TRUE(queue.writeBlocking(write_buf.data(), chunk, 0));
+        ASSERT_TRUE(queue.readBlocking(read_buf.data(), chunk, 0));
+        ASSERT_EQ(0, memcmp(write_buf.data(), read_buf.data(), chunk));
+        remaining -= chunk;
+    }
+
+    ASSERT_TRUE(queue.writeBlocking(write_buf.data(), numMessagesMax, 0));
+    std::fill(read_buf.begin(), read_buf.end(), 0);
+    ASSERT_TRUE(queue.readBlocking(read_buf.data(), numMessagesMax, 0));
+    ASSERT_EQ(0, memcmp(write_buf.data(), read_buf.data(), numMessagesMax)) << "Data mismatch during wrapping!";
 }
 
 extern "C" uint8_t fmq_rust_test(void);
