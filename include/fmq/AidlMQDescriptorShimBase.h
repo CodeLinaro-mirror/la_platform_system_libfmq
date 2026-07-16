@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 #pragma once
+
+#include <atomic>
 #include <cutils/native_handle.h>
 #include <fcntl.h>
 #include <limits>
